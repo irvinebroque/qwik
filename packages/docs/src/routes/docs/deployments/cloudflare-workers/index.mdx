@@ -3,15 +3,129 @@ title: Cloudflare Workers Adapter and Middleware | Deployments
 ---
 
 import PackageManagerTabs from '~/components/package-manager-tabs/index.tsx';
+import { Note } from '~/components/note/note';
 
-# Cloudflare Workers Adapter
+# Cloudflare Workers
 
-Qwik Router Cloudflare Workers adapter allows you to connect Qwik Router to [Cloudflare Workers](https://workers.cloudflare.com/).
+You can deploy Qwik applications to [Cloudflare Workers](https://developers.cloudflare.com/workers/) either as a pre-rendered static site with [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/) using the [`cf` CLI](https://developers.cloudflare.com/cf/), or as a server-side rendered (SSR) application using Qwik's `cloudflare-workers` adapter.
 
-## Installation
+## Static Sites (SSG) with the `cf` CLI
 
-To integrate the `cloudflare-workers` adapter, use the `add` command:
+If your Qwik app uses [Static Site Generation (SSG)](/docs/deployments/static/index.mdx), build your static output to `dist/` and deploy it directly with the [`cf` CLI](https://developers.cloudflare.com/cf/).
 
+### 1. Build the static site
+
+Add the `ssg` adapter (if you have not already) and run a production build:
+
+<PackageManagerTabs>
+<span q:slot="pnpm">
+```shell
+pnpm run qwik add ssg
+pnpm run build
+```
+</span>
+<span q:slot="npm">
+```shell
+npm run qwik add ssg
+npm run build
+```
+</span>
+<span q:slot="yarn">
+```shell
+yarn run qwik add ssg
+yarn run build
+```
+</span>
+<span q:slot="bun">
+```shell
+bun run qwik add ssg
+bun run build
+```
+</span>
+</PackageManagerTabs>
+
+### 2. Deploy with `cf`
+
+Install the `cf` CLI globally (or invoke it with `npx cf`):
+
+```shell
+npm install --global cf
+```
+
+Sign in once, then deploy the built `./dist` directory with no configuration file required:
+
+```shell
+cf auth login
+cf deploy ./dist
+```
+
+`cf deploy ./dist` automatically names the Worker from your `package.json` `name` (or the directory name) and uploads `./dist` as static assets to Cloudflare Workers.
+
+### Optional: Customize Worker configuration
+
+To set a custom Worker name, observability, custom domains, or asset routing behavior (such as a custom `404.html` page), install `cf` as a dev dependency and add a [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/) file:
+
+<PackageManagerTabs>
+<span q:slot="pnpm">
+```shell
+pnpm add -D cf@latest
+```
+</span>
+<span q:slot="npm">
+```shell
+npm install --save-dev cf@latest
+```
+</span>
+<span q:slot="yarn">
+```shell
+yarn add -D cf@latest
+```
+</span>
+<span q:slot="bun">
+```shell
+bun add -D cf@latest
+```
+</span>
+</PackageManagerTabs>
+
+```ts title="cloudflare.config.ts"
+import { defineConfig } from 'cf/config';
+
+export default defineConfig({
+  worker: {
+    name: 'my-qwik-site',
+    compatibilityDate: '2026-04-01',
+    observability: {
+      enabled: true,
+    },
+    assets: {
+      notFoundHandling: '404-page',
+    },
+  },
+});
+```
+
+Ensure `"type": "module"` is set in `package.json` (included by default in new Qwik projects) and add `.cloudflare/` to `.gitignore`. Because `cloudflare.config.ts` does not define an asset directory, pass `./dist` when deploying:
+
+```shell
+cf deploy ./dist
+```
+
+For CI/CD, connect your Git repository with [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) or run `npx cf deploy ./dist` in GitHub Actions with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (see [Use `cf` in CI](https://developers.cloudflare.com/cf/ci/)).
+
+---
+
+## Server-Side Rendering (SSR) with the `cloudflare-workers` Adapter
+
+For server-side rendered Qwik apps, use Qwik's `cloudflare-workers` adapter. It builds both your client assets in `dist/` and a Worker entrypoint at `dist/_worker.js`.
+
+<Note>
+  `cf init .` automatic configuration does not yet build Qwik SSR projects directly. For SSR apps, add Qwik's `cloudflare-workers` adapter and run build, preview, and deploy through Wrangler. You can still use `cf` resource commands (such as `cf d1`, `cf kv`, and `cf r2`) alongside your project.
+</Note>
+
+### Installation
+
+To integrate the `cloudflare-workers` adapter, run:
 
 <PackageManagerTabs>
 <span q:slot="pnpm">
@@ -36,85 +150,55 @@ bun run qwik add cloudflare-workers
 </span>
 </PackageManagerTabs>
 
-The adapter will add a new `vite.config.ts` within the `adapters/` directory, a new entry file, and a `wrangler.jsonc` configuration file:
+The adapter adds the following files to your project:
 
 ```shell
 └── adapters/
     └── cloudflare-workers/
         └── vite.config.ts
+└── public/
+    └── .assetsignore
+    └── _headers
+    └── _redirects
 └── src/
     └── entry.cloudflare-pages.tsx
 └── wrangler.jsonc
 └── worker-configuration.d.ts
 ```
 
-Additionally, within the `package.json`, the following scripts will be added:
+It also adds these scripts to `package.json`:
 
-- `"cf-typegen": "wrangler types"` - Generate TypeScript types for your Worker bindings
-- `"serve": "wrangler dev"` - Start a local development server
-- `"deploy": "wrangler deploy"` - Deploy your Worker to Cloudflare
+- `"build.server"` — Build the Qwik server bundle and `dist/_worker.js`
+- `"cf-typegen": "wrangler types"` — Generate TypeScript types for Workers runtime APIs and bindings
+- `"serve": "wrangler dev"` — Preview the built Worker locally
+- `"deploy": "wrangler deploy"` — Deploy your Worker to Cloudflare
 
-## Configuration
+### Configuration
 
-### TypeScript Configuration
+#### Worker Configuration (`wrangler.jsonc`)
 
-Add the Cloudflare Workers types to your `tsconfig.json`:
-
-```json title="tsconfig.json"
-{
-  "compilerOptions": {
-    "types": [
-      "@cloudflare/workers-types/2023-07-01",
-      "node"
-    ]
-  }
-}
-```
-
-This enables TypeScript autocompletion for Cloudflare Workers APIs and bindings.
-
-### Vite Configuration
-
-To enable local development with access to your Worker's bindings (KV, R2, D1, etc.), update your `vite.config.ts`:
-
-```ts title="vite.config.ts"
-import { defineConfig, type UserConfig } from "vite";
-import { qwikVite } from "@qwik.dev/core/optimizer";
-import { qwikRouter } from "@qwik.dev/router/vite";
-import tsconfigPaths from "vite-tsconfig-paths";
-
-let platform = {};
-
-if (process.env.NODE_ENV === 'development') {
-  const { getPlatformProxy } = await import('wrangler');
-  platform = await getPlatformProxy();
-}
-
-export default defineConfig(({ command, mode }): UserConfig => {
-  return {
-    plugins: [
-      qwikRouter({
-        platform
-      }), 
-// the rest of your code
-```
-
-The `getPlatformProxy` function provides access to your Worker's bindings during local development, allowing you to test KV, R2, D1, and other Cloudflare resources locally.
-
-### Wrangler Configuration
-
-The `wrangler.jsonc` file contains your Worker's configuration. Make sure to update the `name` field to match your project:
+Update the `name` field in `wrangler.jsonc` to match your Worker. Keep `assets.binding` set to `"ASSETS"` (plural), as Qwik's Cloudflare middleware uses `env.ASSETS.fetch(request)` to serve static paths:
 
 ```jsonc title="wrangler.jsonc"
 {
-  "name": "my-qwik-app", // 👈 Change this to your Worker's name
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "my-qwik-app", // Change this to your Worker's name
   "main": "./dist/_worker.js",
   "compatibility_date": "2025-12-28",
-  // ... rest of configuration
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./dist",
+  },
+  "observability": {
+    "enabled": true,
+  },
 }
 ```
 
-After adding any bindings (KV, R2, D1, etc.) to `wrangler.jsonc`, regenerate the TypeScript types:
+#### TypeScript Types
+
+After editing bindings or compatibility settings in `wrangler.jsonc`, generate up-to-date runtime and binding types in `worker-configuration.d.ts`:
 
 <PackageManagerTabs>
 <span q:slot="pnpm">
@@ -139,40 +223,41 @@ bun run cf-typegen
 </span>
 </PackageManagerTabs>
 
-This will update the `worker-configuration.d.ts` file with proper types for your bindings.
+`wrangler types` generates both `Env` binding types and Workers runtime types matching your `compatibility_date` and `compatibility_flags`—no separate `@cloudflare/workers-types` package is required.
 
-## Local Development
+#### Vite Configuration (Local Bindings)
 
-To start a local development server with your Worker:
+To access Worker bindings (KV, R2, D1, etc.) during Vite development (`npm run dev`), pass `getPlatformProxy()` from `wrangler` to `qwikRouter()` in `vite.config.ts`:
 
-<PackageManagerTabs>
-<span q:slot="pnpm">
-```shell
-pnpm run serve
+```ts title="vite.config.ts"
+import { defineConfig, type UserConfig } from 'vite';
+import { qwikVite } from '@qwik.dev/core/optimizer';
+import { qwikRouter } from '@qwik.dev/router/vite';
+import tsconfigPaths from 'vite-tsconfig-paths';
+
+let platform = {};
+
+if (process.env.NODE_ENV === 'development') {
+  const { getPlatformProxy } = await import('wrangler');
+  platform = await getPlatformProxy();
+}
+
+export default defineConfig(({ command, mode }): UserConfig => {
+  return {
+    plugins: [
+      qwikRouter({
+        platform,
+      }),
+      qwikVite(),
+      tsconfigPaths({ root: '.' }),
+    ],
+  };
+});
 ```
-</span>
-<span q:slot="npm">
-```shell
-npm run serve
-```
-</span>
-<span q:slot="yarn">
-```shell
-yarn run serve
-```
-</span>
-<span q:slot="bun">
-```shell
-bun run serve
-```
-</span>
-</PackageManagerTabs>
 
-This will start Wrangler's development server, typically at `http://localhost:8787/`.
+### Production Build and Local Preview
 
-## Production Build
-
-To build the application for production, use the `build` command, this command will automatically run `build.server` and `build.client`:
+Build the client and server bundles (`build` runs `build.client` and `build.server` automatically):
 
 <PackageManagerTabs>
 <span q:slot="pnpm">
@@ -197,15 +282,38 @@ bun run build
 </span>
 </PackageManagerTabs>
 
-[Read the full guide here](https://github.com/QwikDev/qwik/tree/main/starters/adapters/cloudflare-workers/README.md)
+Then preview the production Worker locally in the Workers runtime (default `http://localhost:8787/`):
 
-## Deploy to Cloudflare Workers
+<PackageManagerTabs>
+<span q:slot="pnpm">
+```shell
+pnpm run serve
+```
+</span>
+<span q:slot="npm">
+```shell
+npm run serve
+```
+</span>
+<span q:slot="yarn">
+```shell
+yarn run serve
+```
+</span>
+<span q:slot="bun">
+```shell
+bun run serve
+```
+</span>
+</PackageManagerTabs>
 
-After installing the integration the project is ready to be deployed to Cloudflare Workers.
+[Read the starter README here](https://github.com/QwikDev/qwik/tree/main/starters/adapters/cloudflare-workers/README.md).
 
-If the nodejs version is different in your environment than Cloudflare Workers (v16.20.2) you'll need to add a `NODE_VERSION` environment variable and set the value to the version that you got from running the `node -v` command in your environment:
+### Deploy to Cloudflare Workers
 
-Then deploy your Worker:
+#### Deploy from the CLI
+
+After building the app, deploy your Worker:
 
 <PackageManagerTabs>
 <span q:slot="pnpm">
@@ -230,63 +338,59 @@ bun run deploy
 </span>
 </PackageManagerTabs>
 
-Your Worker will be deployed to `https://your-worker-name.your-subdomain.workers.dev`.
+Your Worker will be deployed to `https://your-worker-name.your-subdomain.workers.dev`. You will need a [Cloudflare account](https://dash.cloudflare.com/sign-up) to deploy.
 
-Note that you will need a [Cloudflare account](https://dash.cloudflare.com/sign-up) in order to complete this step.
+#### Deploy automatically from Git (Workers Builds)
 
-## Environment Variables
+You can connect your GitHub or GitLab repository directly in [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) to build and deploy on every push:
 
-Cloudflare Workers support two types of environment variables:
+- **Build command**: `npm run build` (or `pnpm run build`)
+- **Deploy command**: `npx wrangler deploy`
 
-### Build-Time Variables
+### Environment Variables
 
-Build-time variables are set in the Cloudflare Dashboard and are available during the build process. These are useful for configuration that doesn't change between deployments.
+#### Build-Time Variables
 
-To set build-time variables:
-1. Go to **Workers & Pages** in your Cloudflare Dashboard
-2. Select your Worker
-3. Go to **Settings > Build**
-4. Add your variables under **Variables and secrets** (not to be confused by Variables and secrets thats right under domains section)
+Build-time variables are configured in the Cloudflare Dashboard and available during the build step:
 
-### Runtime Variables
+1. Go to **Workers & Pages** in your Cloudflare Dashboard.
+2. Select your Worker and open **Settings > Build**.
+3. Add variables under **Variables and secrets** in the Build section.
 
-Runtime variables are defined in your `wrangler.jsonc` file using the `vars` property:
+#### Runtime Variables and Secrets
+
+Define non-sensitive runtime variables in `wrangler.jsonc` using `vars`:
 
 ```jsonc title="wrangler.jsonc"
 {
   "name": "my-qwik-app",
   "vars": {
     "MY_VARIABLE": "production_value",
-    "API_URL": "https://api.example.com"
-  }
+    "API_URL": "https://api.example.com",
+  },
 }
 ```
 
+For sensitive values, store them as [secrets](https://developers.cloudflare.com/workers/configuration/secrets/) (`npx wrangler secret put SUPER_SECRET_TOKEN`) and use a local `.dev.vars` file during local development.
 
-## Custom Domains
+### Custom Domains
 
-You can attach custom domains to your Worker for production use:
+You can attach custom domains to your Worker for production traffic:
 
-1. Go to **Workers & Pages** in your Cloudflare Dashboard
-2. Select your Worker
-3. Go to **Settings > Triggers > Custom Domains**
-4. Click **Add Custom Domain**
-5. Enter your domain name (e.g., `app.example.com`)
-6. Follow the instructions to update your DNS settings
-
+1. Go to **Workers & Pages** in your Cloudflare Dashboard.
+2. Select your Worker and go to **Settings > Domains & Routes**.
+3. Click **Add** and select **Custom Domain**.
+4. Enter your domain name (e.g., `app.example.com`) and save.
 
 For more details, see the [Cloudflare Custom Domains documentation](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
 
-
-
-
-
+---
 
 ## Advanced
 
 ### Cloudflare Workers Entry Middleware
 
-When the `cloudflare-workers` adapter is added, a new entry file will be created at `src/entry.cloudflare-pages.tsx`. Below is an example of using the built-in middleware within the entry file.
+When the `cloudflare-workers` adapter is added, `src/entry.cloudflare-pages.tsx` wires up Qwik Router's Cloudflare middleware:
 
 ```tsx title="src/entry.cloudflare-pages.tsx"
 import {
@@ -300,18 +404,16 @@ const fetch = createQwikRouter({ render });
 export { fetch };
 ```
 
-The compiled middleware will be built in the `server/` directory. The build process also creates a `_worker.js` file in the `dist/` directory, which is the entry point for your Cloudflare Worker.
+The build compiles the middleware into `server/` and generates `dist/_worker.js`, which exports the `fetch` handler for Cloudflare Workers:
 
-```tsx title="/dist/_worker.js"
-import { fetch } from "../server/entry.cloudflare-pages";
+```tsx title="dist/_worker.js"
+import { fetch } from '../server/entry.cloudflare-pages';
 export default { fetch };
 ```
 
-This file exports the `fetch` handler that Cloudflare Workers uses to handle incoming requests.
-
 ### Bindings
 
-Cloudflare Workers can access various Cloudflare resources through bindings. These are configured in your `wrangler.jsonc` file:
+Cloudflare Workers can access KV, R2, D1, Durable Objects, Queues, and Workers AI through bindings configured in `wrangler.jsonc`:
 
 #### KV Namespace
 
@@ -320,13 +422,11 @@ Cloudflare Workers can access various Cloudflare resources through bindings. The
   "kv_namespaces": [
     {
       "binding": "MY_KV",
-      "id": "your-kv-namespace-id"
-    }
-  ]
+      "id": "your-kv-namespace-id",
+    },
+  ],
 }
 ```
-
-Access in your code:
 
 ```ts
 export const onGet = async ({ platform }) => {
@@ -341,9 +441,9 @@ export const onGet = async ({ platform }) => {
   "r2_buckets": [
     {
       "binding": "MY_BUCKET",
-      "bucket_name": "my-bucket"
-    }
-  ]
+      "bucket_name": "my-bucket",
+    },
+  ],
 }
 ```
 
@@ -355,13 +455,13 @@ export const onGet = async ({ platform }) => {
     {
       "binding": "DB",
       "database_name": "my-database",
-      "database_id": "your-database-id"
-    }
-  ]
+      "database_id": "your-database-id",
+    },
+  ],
 }
 ```
 
-After adding any bindings, remember to regenerate types:
+After adding or updating bindings, regenerate `worker-configuration.d.ts`:
 
 <PackageManagerTabs>
 <span q:slot="pnpm">
@@ -386,39 +486,34 @@ bun run cf-typegen
 </span>
 </PackageManagerTabs>
 
-For more information on bindings, see the [Cloudflare Workers Bindings documentation](https://developers.cloudflare.com/workers/runtime-apis/bindings/).
+See the [Cloudflare Workers Bindings documentation](https://developers.cloudflare.com/workers/runtime-apis/bindings/) for all available binding types.
 
 ### Context and Platform Access
 
-You can access Cloudflare Worker's environment variables, bindings, and context in your endpoint methods through the `platform` parameter:
+Access Worker environment variables, bindings, and request context through the `platform` parameter in route handlers and loaders:
 
 ```ts
 export const onRequest = async ({ platform }) => {
-  // Access environment variables
+  // Access environment variables or secrets
   const secret = platform.env['SUPER_SECRET_TOKEN'];
-  
+
   // Access KV namespace
   const value = await platform.env.MY_KV.get('key');
-  
-  // Access D1 databases
+
+  // Access D1 database
   const result = await platform.env.DB.prepare('SELECT * FROM users').all();
 };
 ```
 
-For better type safety, import the `RequestHandler` and `PlatformCloudflareWorkers` types:
+Import `RequestHandler` and `PlatformCloudflareWorkers` for editor autocompletion:
 
 ```tsx
 import { type RequestHandler } from '@qwik.dev/router';
 import { type PlatformCloudflarePages as PlatformCloudflareWorkers } from '@qwik.dev/router/middleware/cloudflare-pages';
 
 export const onGet: RequestHandler<PlatformCloudflareWorkers> = async ({ platform }) => {
-  // TypeScript will provide autocompletion for platform.env
-  //...
+  // TypeScript provides autocompletion for platform.env
 };
 ```
 
-The `platform` object provides access to:
-- `platform.env` - Environment variables, secrets, and bindings (KV, R2, D1, etc.)
-- Request context and metadata
-
-For more information, see the [Cloudflare Workers Runtime APIs documentation](https://developers.cloudflare.com/workers/runtime-apis/).
+For more information, see the [Cloudflare Workers Runtime APIs documentation](https://developers.cloudflare.com/workers/runtime-apis/) and [`cf migrate`](https://developers.cloudflare.com/cf/wrangler/migrate/) if you later migrate a Wrangler config to `cloudflare.config.ts`.
