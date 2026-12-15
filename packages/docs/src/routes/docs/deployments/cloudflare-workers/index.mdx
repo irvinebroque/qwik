@@ -46,10 +46,10 @@ bun run build
 
 ### 2. Deploy with `cf`
 
-Install the `cf` CLI globally (or invoke it with `npx cf`):
+Use the latest patch of a supported Node.js LTS release to run `cf`, even if you installed your dependencies with Bun. Install the CLI globally or invoke it with `npx cf@latest`:
 
 ```shell
-npm install --global cf
+npm install --global cf@latest
 ```
 
 Sign in once, then deploy the built `./dist` directory with no configuration file required:
@@ -111,7 +111,7 @@ Ensure `"type": "module"` is set in `package.json` (included by default in new Q
 cf deploy ./dist
 ```
 
-For CI/CD, connect your Git repository with [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) or run `npx cf deploy ./dist` in GitHub Actions with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (see [Use `cf` in CI](https://developers.cloudflare.com/cf/ci/)).
+For [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), use `npm run build` and `npx cf deploy ./dist` as the build and deploy commands after installing `cf` as a dev dependency. If you skipped the local install, use `npx cf@latest deploy ./dist` instead. In GitHub Actions, run the same commands with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (see [Use `cf` in CI](https://developers.cloudflare.com/cf/ci/)).
 
 ---
 
@@ -120,7 +120,7 @@ For CI/CD, connect your Git repository with [Cloudflare Workers Builds](https://
 For server-side rendered Qwik apps, use Qwik's `cloudflare-workers` adapter. It builds both your client assets in `dist/` and a Worker entrypoint at `dist/_worker.js`.
 
 <Note>
-  `cf init .` automatic configuration does not yet build Qwik SSR projects directly. For SSR apps, add Qwik's `cloudflare-workers` adapter and run build, preview, and deploy through Wrangler. You can still use `cf` resource commands (such as `cf d1`, `cf kv`, and `cf r2`) alongside your project.
+  `cf init .` automatic configuration does not yet build Qwik SSR projects directly. For SSR apps, add Qwik's `cloudflare-workers` adapter, build with Qwik, and preview and deploy with Wrangler. You can still use `cf` resource commands (such as `cf d1`, `cf kv`, and `cf r2`) alongside your project.
 </Note>
 
 ### Installation

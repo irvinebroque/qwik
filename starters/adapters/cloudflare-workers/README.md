@@ -24,7 +24,7 @@ npm run deploy
 
 You can also connect your Git repository with [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) (build command: `npm run build`, deploy command: `npx wrangler deploy`).
 
-For static-only (SSG) builds without a server bundle, you can deploy `./dist` directly with the [`cf` CLI](https://developers.cloudflare.com/cf/) (`cf deploy ./dist`) and optionally configure settings in [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/).
+For static-only (SSG) builds without a server bundle, you can deploy `./dist` directly with the [`cf` CLI](https://developers.cloudflare.com/cf/) (`npx cf@latest deploy ./dist`) and optionally configure settings in [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/).
 
 ### Configuration
 

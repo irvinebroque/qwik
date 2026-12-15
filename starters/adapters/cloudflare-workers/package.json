@@ -23,7 +23,7 @@
         "Now you can build and deploy to Cloudflare Workers with:",
         "",
         "- pnpm run build: production build for Cloudflare",
-        "- pnpm run deploy: it will use the Cloudflare CLI to deploy your site"
+        "- pnpm run deploy: deploy your Worker with Wrangler"
       ]
     }
   },
